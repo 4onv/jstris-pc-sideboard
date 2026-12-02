@@ -66,6 +66,9 @@ function mini(piece){
 function guidance(){
   drawBoard();
   const steps=plan?.steps??[],step=steps[chosen];
+  const count=plan?.setupMatches?.[chosen]??0;
+  $('setupMatch').hidden=!count;
+  $('setupMatch').textContent=count?'mkjl reached this shape at this bag phase in '+count+' sampled PCs.':'';
   $('save').hidden=!step || !plan.save;
   $('save').textContent=plan?.save?(plan.saveAssumed?'Projected save · ':'Save · ')+plan.save+(plan.virtualSave?' as the next active piece':' in hold'):'';
   $('routeTitle').textContent=step?(plan.kind==='solve'?'Perfect clear · '+steps.length+' placement'+(steps.length===1?'':'s'):'Conditional PC · '+steps.length+' placements'):'Next placement';

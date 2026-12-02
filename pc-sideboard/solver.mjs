@@ -102,7 +102,48 @@ function structure(rows) {
   return 30*holes + 2.5*rough + 5*wells + 0.2*Math.min(left,right);
 }
 
-export function solve(s, publish = () => {}) {
+// Try replacing two consecutive visible placements. If their end field and
+// height match, every subsequent placement in the original route stays legal.
+// Piece and hold order are fixed, including at the end of the clear.
+function styleVisiblePairs(s,plan,scorer) {
+  if(plan.kind!=='solve' || plan.steps.length<2)return plan;
+  let best=plan.steps, bestScore=scorer(s,best);
+  let rows=s.board.slice(-4).map(row=>[...row].reduce((mask,p,x)=>mask|((p!=='.')<<x),0));
+  let height=s.height;
+  function applyCells(source,ceiling,cells){
+    const out=source.slice();
+    for(const [x,y] of cells)out[y-16]|=1<<x;
+    const kept=out.filter(r=>r!==FULL), lines=4-kept.length;
+    return {rows:[...Array(lines).fill(0),...kept],height:ceiling-lines};
+  }
+  for(let i=0;i<best.length-1;i++){
+    const [a,b]=best.slice(i,i+2);
+    const first=applyCells(rows,height,a.cells);
+    const target=applyCells(first.rows,first.height,b.cells);
+    const pose=!i && !a.hold && s.pose[1]>12 ? [s.pose[0],s.pose[1]-16,s.pose[2]] : null;
+    for(const left of placements(rows,height,s.shapes[a.piece],pose,false,a.piece)){
+      if(left.rows.every(r=>!r))continue; // The run would reset its PC height here.
+      for(const right of placements(left.rows,left.height,s.shapes[b.piece],null,false,b.piece)){
+        if(right.height!==target.height || right.rows.some((r,y)=>r!==target.rows[y]))continue;
+        const candidate=best.slice();
+        candidate[i]={...a,cells:left.cells,rotation:left.rotation};
+        candidate[i+1]={...b,cells:right.cells,rotation:right.rotation};
+        const score=scorer(s,candidate);
+        if(Number.isFinite(score) && score>bestScore){best=candidate;bestScore=score;}
+      }
+    }
+    const chosen=applyCells(rows,height,best[i].cells);
+    rows=chosen.rows;height=chosen.height;
+  }
+  return best===plan.steps?plan:{...plan,steps:best};
+}
+
+export function solve(s,publish,scorer) {
+  const plan=solveDefault(s,publish);
+  return scorer?styleVisiblePairs(s,plan,scorer):plan;
+}
+
+function solveDefault(s, publish = () => {}) {
   const visible = s.piece+s.queue;
   let queue = visible;
   const rows = s.board.slice(-4).map(row => [...row].reduce((m,v,i)=>m | ((v!=='.')<<i),0));

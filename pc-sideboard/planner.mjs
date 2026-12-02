@@ -16,9 +16,9 @@ function describeSave(state,plan){
     saveAssumed:index>=visible.length,virtualSave:held===null};
 }
 
-export async function planPosition(state,partial=()=>{}){
+export async function planPosition(state,partial=()=>{},scorer){
   library??=Promise.all([loadIndex(),fetch(new URL('./openers.json',import.meta.url)).then(r=>r.json())]).catch(()=>null);
   const index=await library;
-  const move=state.bag && index && chainPlan(state,...index);
-  return describeSave(state,move || solve(state,plan=>partial(describeSave(state,plan))));
+  const move=state.bag && index && chainPlan(state,...index,scorer);
+  return describeSave(state,move || solve(state,plan=>partial(describeSave(state,plan)),scorer));
 }

@@ -1,4 +1,4 @@
-PC Sideboard for Jstris 0.3.0
+PC Sideboard for Jstris 0.4.0
 
 Install or update
 Extract the ZIP. In chrome://extensions, enable Developer mode and load the
@@ -49,6 +49,28 @@ says the first move covers all legal reveal orders, the search verified a
 policy that can adapt at each reveal. Only the first placement is shared by
 those branches. A count of tested orders describes the sampled search.
 When no route is found the panel leaves the board unmarked.
+
+mkjl setup preference
+In the sidebar, a match note shows how many successful PCs in two mkjl replays
+reached the indicated board. The count is a frequency of use. It does not
+measure your chance of finishing the PC. Click a route step to inspect it.
+
+The profile uses 670 successful PCs from the official 341- and 329-PC runs.
+It matches occupied cells across the bottom four rows after line clears, at
+the same lock number and seven-bag phase. The 267 entries appeared at least
+three times overall and in both games. Left and right are kept distinct.
+The first seven locks are eligible. Failed final attempts are excluded.
+The profile does not claim to cover all of mkjl's play.
+https://jstris.jezevec10.com/replay/96665692
+https://jstris.jezevec10.com/replay/97727356
+
+Visible solves can favor a familiar field while preserving the baseline
+clear length, end hold, and next draw. For a conditional setup with one
+unknown draw, the indexed solver can change the first move after checking
+the same possible clear and save outcomes for every legal reveal. A timeout,
+a larger unknown queue, or insufficient proof keeps the baseline first move.
+Save values and route coverage remain limited by the solver's own search.
+Only the sidebar worker loads the player profile.
 
 How moves are selected
 The local index has 4,428,007 fields and 25,103,716 transitions. It includes

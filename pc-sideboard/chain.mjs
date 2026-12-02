@@ -61,7 +61,7 @@ function expandRoute(s,graph,route){
   }
   return steps;
 }
-export function chainPlan(s,g,opening={}) {
+export function chainPlan(s,g,opening={},scorer) {
   if(s.board.slice(0,-4).some(r=>r!=='..........') || s.height<1 || s.height>4)return null;
   const root=g.find(fieldHash(s.board,s.height));
   if(root<0)return null;
@@ -142,6 +142,26 @@ export function chainPlan(s,g,opening={}) {
   }
   const targets=[depth-5,depth].filter(d=>d>0);
   let confirmed=null, confirmedCost=Infinity;
+  function preferredConfirmed(){
+    if(!scorer || confirmed.kind!=='solve')return confirmed;
+    const d=confirmed.steps.length, pref=saveContext(s,visible,d);
+    const want=confirmed.save===null?-1:letters.indexOf(confirmed.save);
+    const check=query(visible,d,want,pref);
+    let best=confirmed, bestScore=scorer(s,confirmed.steps);
+    for(const a of roots){
+      const hit=check(a);
+      if(!hit || hit.penalty!==confirmedCost)continue;
+      const candidate=result(hit,visible);
+      // Same depth and hold occupancy imply the same draw cursor. Matching
+      // the actual save also preserves the active/hold pieces after the PC.
+      if(candidate?.kind!=='solve' || candidate.steps.length!==d ||
+         candidate.save!==confirmed.save || candidate.saveAssumed!==confirmed.saveAssumed ||
+         candidate.virtualSave!==confirmed.virtualSave)continue;
+      const score=scorer(s,candidate.steps);
+      if(Number.isFinite(score) && score>bestScore){best=candidate;bestScore=score;}
+    }
+    return best;
+  }
   for(const d of targets){
     if(d>visible.length+Number(!!s.hold))continue;
     const pref=saveContext(s,visible,d);
@@ -153,10 +173,10 @@ export function chainPlan(s,g,opening={}) {
         const found=check(a);if(!found || found.penalty>=confirmedCost)continue;
         const plan=result(found,visible);if(plan){confirmed=plan;confirmedCost=found.penalty;break;}
       }
-      if(confirmedCost===0)return confirmed;
+      if(confirmedCost===0)return preferredConfirmed();
     }
   }
-  if(confirmed)return confirmed;
+  if(confirmed)return preferredConfirmed();
   const tails=continuations(s,depth+Number(startHold===EMPTY)-visible.length);
   if(!tails.length)return null;
   let candidates=roots;
@@ -199,6 +219,94 @@ export function chainPlan(s,g,opening={}) {
       candidates=[policyMove,...candidates.filter(a=>a!==policyMove)];
     }
   }
+  // When just one piece is unknown it will be visible immediately after the
+  // first lock. For each possible draw compare all reachable clear boundaries
+  // (depth and physical hold slot). At a fixed boundary the remaining queue is
+  // determined by the deal. A sample score alone cannot establish this tie.
+  function styleOneReveal(base,baseRoot){
+    if(!scorer || base.kind!=='setup' || !tails.exhaustive || !s.bag ||
+       s.bag.offset!==s.bag.seen.length || !tails.every(t=>t.length===1))return base;
+    const deadline=performance.now()+150, timeout={};
+    function checkTime(){if(performance.now()>=deadline)throw timeout;}
+    function lookup(tail){
+      const stream=visible+tail,q=encode(stream),cache=new Map();
+      function walk(node,h,d,each){
+        choices(q,d,h,(p,held,hold)=>{
+          for(let e=g.starts[node];e<g.starts[node+1];e++){
+            const link=g.edges[e];
+            if((link&7)===p)each(link>>>3,held,p,hold);
+          }
+        });
+      }
+      function mask(node,h,d){
+        // The virtual save for an empty slot is q[d]. A populated slot
+        // instead carries its own piece and consumes a different draw count.
+        if(node===g.pc4 || node===g.pc2){
+          if(h>EMPTY || (node===g.pc4?d!==depth:d!==depth-5))return 0;
+          return 1<<(h+(node===g.pc4?8:0));
+        }
+        if(d>=depth)return 0;
+        const key=(node*10+h)*11+d;
+        const cached=cache.get(key);if(cached!==undefined)return cached;
+        checkTime();
+        let reachable=0;
+        walk(node,h,d,(child,held)=>{reachable|=mask(child,held,d+1);});
+        cache.set(key,reachable);return reachable;
+      }
+      function witnesses(a,required){
+        const available=mask(a.node,a.held,1);
+        if(!available || (required!==undefined && available!==required))return null;
+        const plans=new Map();
+        for(let bit=1;bit<=available;bit*=2){
+          if(!(available&bit))continue;
+          const route=[[a.p,a.hold,a.node]];
+          let node=a.node,held=a.held;
+          while(node!==g.pc4 && node!==g.pc2){
+            checkTime();
+            const d=route.length;
+            let selected=false;
+            walk(node,held,d,(child,nextHold,p,hold)=>{
+              if(!selected && (mask(child,nextHold,d+1)&bit)){
+                route.push([p,hold,child]);node=child;held=nextHold;selected=true;
+              }
+            });
+            if(!selected)return null;
+          }
+          const plan=result({route},stream);
+          if(!plan)return null; // Graph edges must also be physically reachable.
+          checkTime();plans.set(bit,plan);
+        }
+        return {available,plans};
+      }
+      return {tail,witnesses};
+    }
+    try {
+      const cases=tails.map(lookup);
+      for(const c of cases){
+        c.baseline=c.witnesses(baseRoot);
+        if(!c.baseline)return base;
+      }
+      const display=cases.find(c=>visible+c.tail===baseRoot.stream);
+      if(!display)return base;
+      let best=base,bestScore=scorer(s,base.steps);
+      for(const a of candidates){
+        if(a===baseRoot)continue;
+        // Cheaply score the displayed tail before proving the other draws.
+        const match=display.witnesses(a,display.baseline.available);
+        if(!match)continue;
+        const plan=[...match.plans.values()].find(p=>p.kind===base.kind &&
+          p.steps.length===base.steps.length && p.save===base.save &&
+          p.saveAssumed===base.saveAssumed && p.virtualSave===base.virtualSave && p.tail===base.tail);
+        if(!plan)continue;
+        const score=scorer(s,plan.steps);
+        if(!Number.isFinite(score) || score<=bestScore)continue;
+        if(!cases.every(c=>c===display || c.witnesses(a,c.baseline.available)))continue;
+        best={...plan,supported:tails.length,sampled:tails.length,allReveals:tails.length};
+        bestScore=score;
+      }
+      checkTime();return best;
+    }catch(e){if(e===timeout)return base;throw e;}
+  }
   for(const a of candidates){
     if(!a.hitRoute)continue;
     const finishDepth=a.hitRoute.route.length;
@@ -209,7 +317,10 @@ export function chainPlan(s,g,opening={}) {
       const better=query(a.stream,finishDepth,p,pref)(a);if(better){a.hitRoute=better;break;}
     }
     const plan=result(a.hitRoute,a.stream);
-    if(plan)return {...plan,supported:a.hit,sampled:limit,allReveals:a===policyMove && policyLoss===0?tails.length:0};
+    if(plan){
+      const base={...plan,supported:a.hit,sampled:limit,allReveals:a===policyMove && policyLoss===0?tails.length:0};
+      return scorer?styleOneReveal(base,a):base;
+    }
   }
   return null;
 }
