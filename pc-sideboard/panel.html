@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PC Sideboard</title><link rel="stylesheet" href="panel.css"></head>
+<body><main>
+<header><div class="mast"><span class="mark" aria-hidden="true">▦</span><h1>PC Sideboard</h1></div><span id="status">Offline</span></header>
+<div id="notice" role="status">Connecting to the active tab…</div>
+<section class="controls" aria-label="Autoplay controls"><button id="auto" disabled>Start autoplay</button><span id="rate">1.75 PPS target</span>
+<div class="binding"><label for="shortcut">Toggle key</label> <button id="shortcut" title="Change toggle key">F8</button><span id="keyHint" role="status"></span></div></section>
+<section class="rack" aria-label="Game state"><div class="matrix">
+<div class="boardlabel"><b id="boardTitle">Board</b><span id="pc"></span></div>
+<canvas id="board" width="300" height="600" aria-label="Jstris board and suggested placement"></canvas>
+<div id="ruler" aria-hidden="true">1234567890</div></div>
+<aside><h2>Hold</h2><div id="hold"></div><h2>Next</h2><div id="queue"></div></aside></section>
+<section class="guidance"><div class="heading"><h2 id="routeTitle">Next placement</h2><button id="back" hidden>Back to live</button></div>
+<strong id="move">Waiting for a board</strong><p id="detail">Open a Jstris PC Mode round to see placement guidance.</p>
+<p id="save" hidden></p><div id="steps" aria-label="Preview route steps"></div></section>
+<a id="open" href="https://jstris.jezevec10.com/play/PC" target="_blank" rel="noopener">Open Jstris PC Mode ↗</a>
+</main><script src="hotkey.js"></script><script src="panel.js" type="module"></script></body></html>

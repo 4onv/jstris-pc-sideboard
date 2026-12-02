@@ -1,0 +1,74 @@
+{
+  "manifest_version": 3,
+  "name": "PC Sideboard for Jstris",
+  "version": "0.3.0",
+  "description": "Mirror your Jstris PC Mode board and plan perfect clears from the visible queue.",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "sidePanel",
+    "storage"
+  ],
+  "action": {
+    "default_title": "Open PC Sideboard"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://jstris.jezevec10.com/*",
+        "https://*.jstris.jezevec10.com/*"
+      ],
+      "js": [
+        "game-reader.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://jstris.jezevec10.com/*",
+        "https://*.jstris.jezevec10.com/*"
+      ],
+      "js": [
+        "hotkey.js",
+        "bridge.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "file:///*"
+      ],
+      "js": [
+        "offline-motion.js",
+        "game-reader.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start",
+      "include_globs": [
+        "file:///*/Jstris-PC.html",
+        "file:///*/Jstris.html"
+      ]
+    },
+    {
+      "matches": [
+        "file:///*"
+      ],
+      "js": [
+        "hotkey.js",
+        "bridge.js"
+      ],
+      "run_at": "document_start",
+      "include_globs": [
+        "file:///*/Jstris-PC.html",
+        "file:///*/Jstris.html"
+      ]
+    }
+  ]
+}
